@@ -1,0 +1,100 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Repository {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  url            String         @unique
+  owner          String
+  repoName       String         @map("repo_name")
+  defaultBranch  String?        @map("default_branch")
+  sizeKb         Int?           @map("size_kb")
+  fileCount      Int?           @map("file_count")
+  totalLoc       Int?           @map("total_loc")
+  languages      Json?
+  depGraph       Json?          @map("dep_graph")
+  lastAnalyzedAt DateTime?      @map("last_analyzed_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  analysisJobs   AnalysisJob[]
+  results        Result[]
+  vivaQuestions  VivaQuestion[]
+
+  @@index([owner, repoName], map: "ix_repositories_owner_repo_name")
+  @@map("repositories")
+}
+
+model AnalysisJob {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  repositoryId String         @map("repository_id") @db.Uuid
+  status       String         @default("PENDING")
+  isAsync      Boolean        @default(false) @map("is_async")
+  celeryTaskId String?        @map("celery_task_id")
+  progressPct  Int?           @default(0) @map("progress_pct") @db.SmallInt
+  errorDetail  String?        @map("error_detail")
+  startedAt    DateTime?      @map("started_at") @db.Timestamptz(6)
+  completedAt  DateTime?      @map("completed_at") @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  repository   Repository     @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  results      Result[]
+  vivaQuestions VivaQuestion[]
+
+  @@index([repositoryId], map: "ix_analysis_jobs_repository_id")
+  @@index([status], map: "ix_analysis_jobs_status")
+  @@map("analysis_jobs")
+}
+
+model Result {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId            String      @map("job_id") @db.Uuid
+  repositoryId     String      @map("repository_id") @db.Uuid
+  repoScore        Decimal?    @map("repo_score") @db.Decimal(5, 2)
+  securityScore    Decimal?    @map("security_score") @db.Decimal(5, 2)
+  docScore         Decimal?    @map("doc_score") @db.Decimal(5, 2)
+  complexityScore  Decimal?    @map("complexity_score") @db.Decimal(5, 2)
+  compositeScore   Decimal?    @map("composite_score") @db.Decimal(5, 2)
+  fileScores       Json?       @map("file_scores")
+  findings         Json?
+  staticFindings   Json?       @map("static_findings")
+  llmFindings      Json?       @map("llm_findings")
+  securityFindings Json?       @map("security_findings")
+  fileSummaries    Json?       @map("file_summaries")
+  repoSummary      String?     @map("repo_summary")
+  execSummary      String?     @map("exec_summary")
+  markdownReport   String?     @map("markdown_report")
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  job              AnalysisJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  repository       Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@index([jobId], map: "ix_results_job_id")
+  @@index([repositoryId], map: "ix_results_repository_id")
+  @@map("results")
+}
+
+model VivaQuestion {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId           String      @map("job_id") @db.Uuid
+  repositoryId    String      @map("repository_id") @db.Uuid
+  questionText    String      @map("question_text")
+  type            String
+  difficulty      Int         @db.SmallInt
+  targetFile      String?     @map("target_file")
+  targetLines     Int[]       @default([]) @map("target_lines")
+  rationale       String?
+  modelAnswerHint String?     @map("model_answer_hint")
+  isApproved      Boolean?    @map("is_approved")
+  teacherNote     String?     @map("teacher_note")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  job             AnalysisJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  repository      Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@index([jobId], map: "ix_viva_questions_job_id")
+  @@index([type], map: "ix_viva_questions_type")
+  @@map("viva_questions")
+}
